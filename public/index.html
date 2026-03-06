@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f0f1a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Аудиогид">
+  <link rel="manifest" href="/manifest.json">
+  <title>Аудиогид</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0f0f1a;
+      --surface:  #1a1a2e;
+      --surface2: #1e1e38;
+      --accent:   #6c63ff;
+      --accent2:  #5a52e0;
+      --red:      #ff4d6a;
+      --red2:     #e03d58;
+      --green:    #4caf50;
+      --orange:   #ff9800;
+      --text:     #e8e8f0;
+      --muted:    #888;
+      --dim:      #555;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top, 20px) 20px env(safe-area-inset-bottom, 20px);
+      min-height: 100%;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 480px;
+      display: none;
+      flex-direction: column;
+      gap: 0;
+    }
+    .page.active { display: flex; }
+
+    /* ── Typography ─────────────────────────────────────── */
+    h1 { font-size: 1.7rem; font-weight: 700; text-align: center; color: #fff; }
+    .subtitle { text-align: center; color: var(--muted); font-size: 0.9rem; margin-top: 6px; }
+
+    /* ── Cards / surfaces ───────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 24px;
+      margin-top: 16px;
+    }
+    .card-center { text-align: center; }
+
+    /* ── Role selection ─────────────────────────────────── */
+    .role-btn {
+      display: flex; align-items: center; gap: 20px;
+      padding: 22px 24px; border: 2px solid transparent;
+      border-radius: 16px; background: var(--surface);
+      cursor: pointer; text-align: left; color: inherit;
+      font-size: 1rem; margin-top: 14px;
+      transition: border-color 0.2s, background 0.2s;
+      width: 100%;
+    }
+    .role-btn:hover, .role-btn:active { border-color: var(--accent); background: var(--surface2); }
+    .role-btn .icon { font-size: 2.4rem; flex-shrink: 0; }
+    .role-btn .label { font-size: 1.15rem; font-weight: 600; margin-bottom: 3px; }
+    .role-btn .desc { font-size: 0.82rem; color: var(--muted); }
+
+    /* ── Header with back button ────────────────────────── */
+    .page-header {
+      display: flex; align-items: center; gap: 12px;
+      margin-bottom: 4px;
+    }
+    .back-btn {
+      background: var(--surface); border: none; color: var(--muted);
+      font-size: 1.3rem; cursor: pointer; padding: 8px 14px;
+      border-radius: 10px; line-height: 1; transition: color 0.2s;
+    }
+    .back-btn:hover { color: #fff; }
+    .page-title { font-size: 1.2rem; font-weight: 600; }
+
+    /* ── Status badge ───────────────────────────────────── */
+    .status-badge {
+      border-radius: 10px; padding: 10px 14px;
+      font-size: 0.84rem; text-align: center;
+      margin-top: 14px; font-weight: 500;
+    }
+    .status-badge.connecting  { background: #2a2a1a; color: var(--orange); }
+    .status-badge.connected   { background: #1a3a1a; color: var(--green); }
+    .status-badge.disconnected { background: #3a1a1a; color: var(--red); }
+    .status-badge.error       { background: #3a1a1a; color: var(--red); }
+
+    /* ── Primary action button ──────────────────────────── */
+    .btn {
+      width: 100%; padding: 17px; border-radius: 14px;
+      border: none; font-size: 1.05rem; font-weight: 600;
+      cursor: pointer; transition: background 0.2s, opacity 0.2s;
+      margin-top: 14px;
+    }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:not(:disabled):hover { background: var(--accent2); }
+    .btn-stop { background: var(--red); color: #fff; }
+    .btn-stop:not(:disabled):hover { background: var(--red2); }
+
+    /* ── Code display ───────────────────────────────────── */
+    .room-code {
+      font-size: 3rem; font-weight: 800; letter-spacing: 0.22em;
+      color: #fff; text-align: center; margin: 8px 0;
+      font-family: 'Courier New', monospace;
+    }
+    .room-code-label { font-size: 0.8rem; color: var(--muted); text-align: center; }
+
+    /* ── QR code ────────────────────────────────────────── */
+    .qr-wrap {
+      display: flex; justify-content: center; margin-top: 12px;
+    }
+    .qr-wrap img {
+      width: 180px; height: 180px; border-radius: 12px;
+      background: #fff; padding: 6px;
+    }
+
+    /* ── Tourist count ──────────────────────────────────── */
+    .tourist-count {
+      text-align: center; margin-top: 10px;
+      font-size: 0.88rem; color: var(--muted);
+    }
+    .tourist-count span { color: var(--accent); font-weight: 700; font-size: 1.1rem; }
+
+    /* ── Visualizer ─────────────────────────────────────── */
+    .visualizer {
+      display: flex; align-items: flex-end; justify-content: center;
+      gap: 4px; height: 72px; margin-top: 16px;
+    }
+    .viz-bar {
+      width: 6px; background: var(--accent); border-radius: 3px;
+      min-height: 4px; transition: height 0.06s ease;
+    }
+
+    /* ── Code input (tourist) ───────────────────────────── */
+    .code-input-wrap { position: relative; margin-top: 16px; }
+    .code-input {
+      width: 100%; padding: 18px 16px;
+      font-size: 1.6rem; font-weight: 700; letter-spacing: 0.18em;
+      text-align: center; text-transform: uppercase;
+      background: var(--surface2); border: 2px solid var(--dim);
+      border-radius: 14px; color: #fff; outline: none;
+      font-family: 'Courier New', monospace;
+      transition: border-color 0.2s;
+    }
+    .code-input:focus { border-color: var(--accent); }
+    .code-input::placeholder { color: var(--dim); letter-spacing: 0.1em; font-size: 1.2rem; }
+
+    /* ── Audio wave (tourist listening) ─────────────────── */
+    .audio-wave {
+      display: flex; align-items: center; justify-content: center;
+      gap: 6px; height: 44px; margin-top: 6px;
+    }
+    .wave-bar {
+      width: 5px; border-radius: 3px; background: var(--accent);
+      animation: wave 0.9s ease-in-out infinite;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.30s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.60s; }
+    @keyframes wave {
+      0%, 100% { height: 6px; }
+      50% { height: 30px; }
+    }
+    .audio-wave.silent .wave-bar { animation-play-state: paused; height: 6px; }
+
+    /* ── Volume slider ──────────────────────────────────── */
+    .volume-wrap {
+      display: flex; align-items: center; gap: 12px;
+      margin-top: 14px;
+    }
+    .volume-icon { font-size: 1.3rem; flex-shrink: 0; }
+    .volume-slider {
+      flex: 1; -webkit-appearance: none; appearance: none;
+      height: 5px; border-radius: 3px;
+      background: linear-gradient(to right, var(--accent) var(--pct, 100%), var(--dim) var(--pct, 100%));
+      outline: none; cursor: pointer;
+    }
+    .volume-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 20px; height: 20px;
+      border-radius: 50%; background: var(--accent); cursor: pointer;
+    }
+    .volume-slider::-moz-range-thumb {
+      width: 20px; height: 20px;
+      border-radius: 50%; background: var(--accent);
+      border: none; cursor: pointer;
+    }
+
+    /* ── Info pill ──────────────────────────────────────── */
+    .info-pill {
+      display: inline-block; background: #6c63ff22;
+      border: 1px solid #6c63ff44; color: #a89fff;
+      border-radius: 8px; padding: 6px 14px;
+      font-size: 0.82rem; margin-top: 12px;
+    }
+
+    /* ── Listening status text ──────────────────────────── */
+    .listen-status {
+      font-size: 0.95rem; color: var(--muted);
+      text-align: center; margin-top: 4px;
+    }
+
+    /* ── Spinner ────────────────────────────────────────── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 32px; height: 32px; border: 3px solid var(--dim);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 12px auto 0;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════ HOME ═══════════════════════════════════════════════ -->
+<div id="page-home" class="page active">
+  <h1>🎧 Аудиогид</h1>
+  <p class="subtitle">Выберите роль для начала работы</p>
+
+  <button class="role-btn" onclick="App.goGuide()">
+    <span class="icon">🎙️</span>
+    <div>
+      <div class="label">Я гид</div>
+      <div class="desc">Создать комнату и транслировать голос туристам</div>
+    </div>
+  </button>
+
+  <button class="role-btn" onclick="App.goTourist()">
+    <span class="icon">🎧</span>
+    <div>
+      <div class="label">Я турист</div>
+      <div class="desc">Ввести код комнаты и слушать гида</div>
+    </div>
+  </button>
+</div>
+
+<!-- ═══════════════════ GUIDE: Connect ════════════════════════════════════ -->
+<div id="page-guide-connect" class="page">
+  <div class="page-header">
+    <button class="back-btn" onclick="App.goHome()">←</button>
+    <span class="page-title">🎙️ Гид</span>
+  </div>
+
+  <div id="g-conn-status" class="status-badge connecting">Подключение к серверу...</div>
+
+  <div class="card card-center" style="margin-top:20px;">
+    <div style="font-size:2.8rem;">🚪</div>
+    <div style="margin-top:12px; font-size:1rem; color:var(--muted);">Нажмите кнопку, чтобы создать комнату и получить код для туристов</div>
+  </div>
+
+  <button class="btn btn-primary" id="g-create-btn" onclick="App.createRoom()" disabled>
+    Создать комнату
+  </button>
+</div>
+
+<!-- ═══════════════════ GUIDE: Room ═══════════════════════════════════════ -->
+<div id="page-guide-room" class="page">
+  <div class="page-header">
+    <button class="back-btn" onclick="App.goHome()">←</button>
+    <span class="page-title">🎙️ Трансляция</span>
+  </div>
+
+  <div id="g-room-status" class="status-badge connected">Комната открыта</div>
+
+  <div class="card card-center">
+    <div class="room-code-label">Код комнаты — назовите туристам</div>
+    <div class="room-code" id="g-code">——————</div>
+    <div class="qr-wrap">
+      <img id="g-qr" src="" alt="QR-код комнаты" style="display:none">
+    </div>
+    <div class="tourist-count">Туристов: <span id="g-tourist-count">0</span> / 30</div>
+  </div>
+
+  <div class="card">
+    <div class="visualizer" id="g-visualizer"></div>
+  </div>
+
+  <button class="btn btn-primary" id="g-stream-btn" onclick="App.toggleStream()">
+    Начать трансляцию
+  </button>
+</div>
+
+<!-- ═══════════════════ TOURIST: Enter code ═══════════════════════════════ -->
+<div id="page-tourist-code" class="page">
+  <div class="page-header">
+    <button class="back-btn" onclick="App.goHome()">←</button>
+    <span class="page-title">🎧 Турист</span>
+  </div>
+
+  <div id="t-conn-status" class="status-badge connecting">Подключение к серверу...</div>
+
+  <div class="card card-center" style="margin-top:4px;">
+    <div style="font-size:1rem; color:var(--muted); margin-bottom:4px;">Введите код комнаты от гида</div>
+    <div class="code-input-wrap">
+      <input class="code-input" id="t-code-input" type="text"
+        maxlength="6" placeholder="XXXXXX"
+        inputmode="text" autocomplete="off" autocorrect="off"
+        spellcheck="false"
+        oninput="this.value=this.value.toUpperCase()"
+        onkeydown="if(event.key==='Enter') App.joinRoom()">
+    </div>
+    <div id="t-error-msg" style="color:var(--red); font-size:0.85rem; margin-top:10px; min-height:18px;"></div>
+  </div>
+
+  <button class="btn btn-primary" id="t-join-btn" onclick="App.joinRoom()" disabled>
+    Войти в комнату
+  </button>
+</div>
+
+<!-- ═══════════════════ TOURIST: Listening ════════════════════════════════ -->
+<div id="page-tourist-listen" class="page">
+  <div class="page-header">
+    <button class="back-btn" onclick="App.goHome()">←</button>
+    <span class="page-title">🎧 Слушаю</span>
+  </div>
+
+  <div id="t-listen-status" class="status-badge connecting">Подключение...</div>
+
+  <div class="card card-center">
+    <div style="font-size: 0.8rem; color: var(--muted);">Комната</div>
+    <div class="room-code" id="t-room-code-display" style="font-size:2rem;">——————</div>
+
+    <div class="audio-wave silent" id="t-wave">
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+    </div>
+
+    <p class="listen-status" id="t-listen-text">Ожидаю гида...</p>
+    <div class="info-pill" id="t-info-pill">Нажмите кнопку ниже для воспроизведения</div>
+
+    <div class="volume-wrap">
+      <span class="volume-icon">🔈</span>
+      <input class="volume-slider" type="range" id="t-volume"
+        min="0" max="100" value="100"
+        oninput="App.setVolume(this.value)">
+      <span class="volume-icon">🔊</span>
+    </div>
+  </div>
+
+  <!-- Hidden audio element — OS treats it as a media player for background audio -->
+  <audio id="t-audio" playsinline preload="none"></audio>
+
+  <button class="btn btn-primary" id="t-listen-btn" onclick="App.startListening()">
+    Начать прослушивание
+  </button>
+</div>
+
+<!-- ═══════════════════ Script ════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+// ── Volume slider gradient helper ─────────────────────────────────────────────
+const volSlider = document.getElementById('t-volume');
+function updateVolGradient(val) {
+  volSlider.style.setProperty('--pct', val + '%');
+}
+volSlider.addEventListener('input', () => updateVolGradient(volSlider.value));
+updateVolGradient(100);
+
+// ── PWA service worker ────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+const App = (() => {
+  // ── State ──────────────────────────────────────────────────────────────────
+  let ws           = null;
+  let role         = null;   // 'guide' | 'tourist'
+  let roomCode     = null;
+  let pingTimer    = null;
+  let reconnTimer  = null;
+
+  // Guide
+  let isStreaming   = false;
+  let mediaRecorder = null;
+  let audioCtx      = null;
+  let analyser      = null;
+  let vizBars       = [];
+  let vizFrame      = null;
+
+  // Tourist
+  let listening    = false;
+  let mediaSource  = null;
+  let sourceBuffer = null;
+  let mseQueue     = [];
+  let mseReady     = false;
+  let wakeLock     = null;
+
+  const audioEl = document.getElementById('t-audio');
+
+  // ── Visualizer setup ───────────────────────────────────────────────────────
+  const vizWrap = document.getElementById('g-visualizer');
+  for (let i = 0; i < 28; i++) {
+    const b = document.createElement('div');
+    b.className = 'viz-bar';
+    b.style.height = '4px';
+    vizWrap.appendChild(b);
+    vizBars.push(b);
+  }
+
+  // ── Utility ────────────────────────────────────────────────────────────────
+  function showPage(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  function setStatus(elId, text, state) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'status-badge ' + state;
+  }
+
+  // ── Navigation ─────────────────────────────────────────────────────────────
+  function goHome() {
+    cleanup();
+    role = null; roomCode = null;
+    showPage('page-home');
+  }
+
+  function goGuide() {
+    role = 'guide';
+    showPage('page-guide-connect');
+    connectWS();
+  }
+
+  function goTourist() {
+    role = 'tourist';
+    showPage('page-tourist-code');
+    connectWS();
+    // auto-fill code from URL param ?code=XXXXXX
+    const param = new URLSearchParams(location.search).get('code');
+    if (param) {
+      const input = document.getElementById('t-code-input');
+      input.value = param.toUpperCase().slice(0, 6);
+      // auto-join once WS is open (handled in onopen)
+    }
+  }
+
+  // ── WebSocket ──────────────────────────────────────────────────────────────
+  function connectWS() {
+    clearTimeout(reconnTimer);
+    if (ws) { try { ws.close(); } catch(_){} ws = null; }
+
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}`);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onopen = () => {
+      const statusId = role === 'guide' ? 'g-conn-status' : 't-conn-status';
+      setStatus(statusId, 'Подключено к серверу', 'connected');
+
+      if (role === 'guide') {
+        document.getElementById('g-create-btn').disabled = false;
+      } else {
+        document.getElementById('t-join-btn').disabled = false;
+        // auto-join if code was in URL
+        const param = new URLSearchParams(location.search).get('code');
+        if (param) setTimeout(() => joinRoom(), 300);
+      }
+
+      clearInterval(pingTimer);
+      pingTimer = setInterval(() => {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'ping' }));
+      }, 10000);
+    };
+
+    ws.onclose = () => {
+      clearInterval(pingTimer);
+      if (!role) return; // went home voluntarily
+
+      const statusId = role === 'guide' ? 'g-conn-status' : 't-conn-status';
+      const listenStatusId = 't-listen-status';
+
+      if (role === 'guide') {
+        setStatus(statusId, 'Переподключение...', 'connecting');
+        document.getElementById('g-create-btn').disabled = true;
+        if (isStreaming) stopStream();
+      } else {
+        if (listening) {
+          setStatus(listenStatusId, 'Переподключение...', 'connecting');
+        } else {
+          setStatus(statusId, 'Переподключение...', 'connecting');
+          document.getElementById('t-join-btn').disabled = true;
+        }
+      }
+
+      reconnTimer = setTimeout(() => {
+        if (role) connectWS();
+      }, 2000);
+    };
+
+    ws.onerror = () => {};
+
+    ws.onmessage = onMessage;
+  }
+
+  // ── Message handler ────────────────────────────────────────────────────────
+  function onMessage(event) {
+    // Binary: audio chunk
+    if (event.data instanceof ArrayBuffer) {
+      if (role === 'tourist' && listening) receiveAudio(event.data);
+      return;
+    }
+
+    let msg;
+    try { msg = JSON.parse(event.data); } catch { return; }
+
+    switch (msg.type) {
+      // ── Guide messages ──────────────────────────────────────────────────
+      case 'room_created':
+        roomCode = msg.code;
+        document.getElementById('g-code').textContent = msg.code;
+        const qrImg = document.getElementById('g-qr');
+        if (msg.qrDataUrl) { qrImg.src = msg.qrDataUrl; qrImg.style.display = 'block'; }
+        setStatus('g-room-status', 'Комната открыта — туристы могут подключаться', 'connected');
+        showPage('page-guide-room');
+        break;
+
+      case 'tourist_count':
+        document.getElementById('g-tourist-count').textContent = msg.count;
+        break;
+
+      // ── Tourist messages ─────────────────────────────────────────────────
+      case 'room_joined':
+        roomCode = msg.code;
+        document.getElementById('t-room-code-display').textContent = msg.code;
+        document.getElementById('t-error-msg').textContent = '';
+        setStatus('t-listen-status', 'Подключён — жду начала трансляции', 'connected');
+        showPage('page-tourist-listen');
+        // setup media session
+        setupMediaSession(msg.code);
+        break;
+
+      case 'audio_start':
+        if (role === 'tourist' && listening) {
+          initMSE(msg.mimeType);
+          setStatus('t-listen-status', 'Трансляция идёт', 'connected');
+          document.getElementById('t-wave').classList.remove('silent');
+          document.getElementById('t-listen-text').textContent = 'Слушаю гида...';
+        }
+        break;
+
+      case 'audio_stop':
+        if (role === 'tourist') {
+          teardownMSE();
+          setStatus('t-listen-status', 'Гид поставил на паузу', 'connecting');
+          document.getElementById('t-wave').classList.add('silent');
+          document.getElementById('t-listen-text').textContent = 'Ожидаю возобновления...';
+        }
+        break;
+
+      case 'guide_disconnected':
+        if (role === 'tourist') {
+          teardownMSE();
+          setStatus('t-listen-status', 'Гид отключился — жду переподключения...', 'connecting');
+          document.getElementById('t-wave').classList.add('silent');
+          document.getElementById('t-listen-text').textContent = 'Гид временно недоступен';
+        }
+        break;
+
+      case 'room_closed':
+        if (role === 'tourist') {
+          setStatus('t-listen-status', 'Комната закрыта', 'disconnected');
+          document.getElementById('t-wave').classList.add('silent');
+          document.getElementById('t-listen-text').textContent = msg.reason || 'Сессия завершена';
+          document.getElementById('t-info-pill').textContent = 'Вернитесь на главную и введите новый код';
+          teardownMSE();
+          listening = false;
+        }
+        break;
+
+      case 'error':
+        if (role === 'tourist' && !listening) {
+          document.getElementById('t-error-msg').textContent = msg.message;
+          document.getElementById('t-join-btn').disabled = false;
+          document.getElementById('t-join-btn').textContent = 'Войти в комнату';
+        }
+        break;
+    }
+  }
+
+  // ── Guide: create room ─────────────────────────────────────────────────────
+  function createRoom() {
+    if (!ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({ type: 'create_room' }));
+    setStatus('g-conn-status', 'Создаю комнату...', 'connecting');
+  }
+
+  // ── Guide: stream toggle ───────────────────────────────────────────────────
+  async function toggleStream() {
+    isStreaming ? stopStream() : await startStream();
+  }
+
+  async function startStream() {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch (err) {
+      alert('Нет доступа к микрофону: ' + err.message);
+      return;
+    }
+
+    audioCtx = new AudioContext();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 64;
+    audioCtx.createMediaStreamSource(stream).connect(analyser);
+
+    const mime = getSupportedMime();
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'audio_start', mimeType: mime }));
+
+    mediaRecorder = new MediaRecorder(stream, { mimeType: mime });
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0 && ws && ws.readyState === 1) ws.send(e.data);
+    };
+    mediaRecorder.start(100); // 100ms chunks
+
+    isStreaming = true;
+    const btn = document.getElementById('g-stream-btn');
+    btn.textContent = 'Остановить трансляцию';
+    btn.className = 'btn btn-stop';
+    drawViz();
+  }
+
+  function stopStream() {
+    isStreaming = false;
+    if (mediaRecorder) {
+      mediaRecorder.stream.getTracks().forEach(t => t.stop());
+      mediaRecorder.stop();
+      mediaRecorder = null;
+    }
+    if (audioCtx) { audioCtx.close(); audioCtx = null; }
+    cancelAnimationFrame(vizFrame);
+    vizBars.forEach(b => b.style.height = '4px');
+
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'audio_stop' }));
+
+    const btn = document.getElementById('g-stream-btn');
+    btn.textContent = 'Начать трансляцию';
+    btn.className = 'btn btn-primary';
+  }
+
+  function drawViz() {
+    if (!analyser) return;
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(data);
+    vizBars.forEach((bar, i) => {
+      bar.style.height = Math.max(4, (data[i] || 0) * 0.45) + 'px';
+    });
+    vizFrame = requestAnimationFrame(drawViz);
+  }
+
+  function getSupportedMime() {
+    const types = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg;codecs=opus',
+      'audio/ogg',
+      'audio/mp4;codecs=mp4a.40.2',
+      'audio/mp4',
+    ];
+    return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  }
+
+  // ── Tourist: join room ─────────────────────────────────────────────────────
+  function joinRoom() {
+    const input = document.getElementById('t-code-input');
+    const code = input.value.trim().toUpperCase();
+    if (code.length < 4) {
+      document.getElementById('t-error-msg').textContent = 'Код должен быть 4–6 символов';
+      return;
+    }
+    if (!ws || ws.readyState !== 1) {
+      document.getElementById('t-error-msg').textContent = 'Нет соединения с сервером';
+      return;
+    }
+    document.getElementById('t-error-msg').textContent = '';
+    document.getElementById('t-join-btn').disabled = true;
+    document.getElementById('t-join-btn').textContent = 'Подключение...';
+    ws.send(JSON.stringify({ type: 'join_room', code }));
+  }
+
+  // ── Tourist: start listening ───────────────────────────────────────────────
+  function startListening() {
+    listening = true;
+    document.getElementById('t-listen-btn').textContent = 'Слушаю...';
+    document.getElementById('t-listen-btn').disabled = true;
+    document.getElementById('t-info-pill').textContent = 'Аудио воспроизводится — держите страницу открытой';
+    requestWakeLock();
+  }
+
+  // ── Tourist: MediaSource ───────────────────────────────────────────────────
+  function initMSE(mimeType) {
+    teardownMSE();
+
+    mediaSource = new MediaSource();
+    mseQueue = [];
+    mseReady = false;
+    sourceBuffer = null;
+
+    audioEl.src = URL.createObjectURL(mediaSource);
+
+    mediaSource.addEventListener('sourceopen', () => {
+      mediaSource.duration = Infinity;
+
+      if (!mimeType || !MediaSource.isTypeSupported(mimeType)) {
+        setStatus('t-listen-status', 'Несовместимый формат — попробуйте другой браузер', 'error');
+        return;
+      }
+      try {
+        sourceBuffer = mediaSource.addSourceBuffer(mimeType);
+      } catch (e) {
+        setStatus('t-listen-status', 'Ошибка аудио: ' + e.message, 'error');
+        return;
+      }
+      sourceBuffer.mode = 'sequence';
+      sourceBuffer.addEventListener('updateend', flushQueue);
+      mseReady = true;
+      flushQueue();
+      audioEl.play().catch(() => {});
+    });
+
+    audioEl.addEventListener('waiting', () => audioEl.play().catch(() => {}));
+    audioEl.addEventListener('stalled', () => audioEl.play().catch(() => {}));
+  }
+
+  function receiveAudio(buf) {
+    mseQueue.push(buf);
+    flushQueue();
+  }
+
+  function flushQueue() {
+    if (!mseReady || !sourceBuffer || sourceBuffer.updating || mseQueue.length === 0) return;
+    // trim old buffer to prevent memory growth
+    if (sourceBuffer.buffered.length > 0) {
+      const start = sourceBuffer.buffered.start(0);
+      const end   = sourceBuffer.buffered.end(0);
+      if (end - start > 30 && !sourceBuffer.updating) {
+        try { sourceBuffer.remove(start, end - 10); return; } catch(_) {}
+      }
+    }
+    try {
+      sourceBuffer.appendBuffer(mseQueue.shift());
+    } catch(_) {
+      mseQueue = [];
+    }
+  }
+
+  function teardownMSE() {
+    if (mediaSource && mediaSource.readyState === 'open') {
+      try { mediaSource.endOfStream(); } catch(_) {}
+    }
+    mediaSource = null;
+    sourceBuffer = null;
+    mseQueue = [];
+    mseReady = false;
+    audioEl.src = '';
+  }
+
+  // ── Volume ─────────────────────────────────────────────────────────────────
+  function setVolume(val) {
+    audioEl.volume = val / 100;
+    updateVolGradient(val);
+  }
+
+  // ── Wake Lock ──────────────────────────────────────────────────────────────
+  async function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } catch(_) {}
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && listening) requestWakeLock();
+  });
+
+  // ── Media Session API (background audio on iOS/Android) ───────────────────
+  function setupMediaSession(code) {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: 'Аудиогид',
+      artist: 'Комната ' + code,
+      album: 'Live',
+    });
+    navigator.mediaSession.setActionHandler('play',  () => audioEl.play().catch(() => {}));
+    navigator.mediaSession.setActionHandler('pause', () => {});
+    navigator.mediaSession.setActionHandler('stop',  () => {});
+  }
+
+  // ── Cleanup ────────────────────────────────────────────────────────────────
+  function cleanup() {
+    clearInterval(pingTimer);
+    clearTimeout(reconnTimer);
+    pingTimer = null;
+    reconnTimer = null;
+    listening = false;
+
+    stopStream();
+    teardownMSE();
+
+    if (wakeLock) { wakeLock.release(); wakeLock = null; }
+    if (ws) { try { ws.close(); } catch(_){} ws = null; }
+
+    // reset UI
+    document.getElementById('g-create-btn').disabled = true;
+    document.getElementById('g-create-btn').textContent = 'Создать комнату';
+    document.getElementById('g-code').textContent = '——————';
+    document.getElementById('g-qr').style.display = 'none';
+    document.getElementById('g-tourist-count').textContent = '0';
+    document.getElementById('g-stream-btn').textContent = 'Начать трансляцию';
+    document.getElementById('g-stream-btn').className = 'btn btn-primary';
+    setStatus('g-conn-status', 'Подключение к серверу...', 'connecting');
+    setStatus('g-room-status', 'Комната открыта', 'connected');
+
+    document.getElementById('t-join-btn').disabled = true;
+    document.getElementById('t-join-btn').textContent = 'Войти в комнату';
+    document.getElementById('t-code-input').value = '';
+    document.getElementById('t-error-msg').textContent = '';
+    setStatus('t-conn-status', 'Подключение к серверу...', 'connecting');
+    setStatus('t-listen-status', 'Подключение...', 'connecting');
+    document.getElementById('t-wave').classList.add('silent');
+    document.getElementById('t-listen-text').textContent = 'Ожидаю гида...';
+    document.getElementById('t-info-pill').textContent = 'Нажмите кнопку ниже для воспроизведения';
+    document.getElementById('t-listen-btn').disabled = false;
+    document.getElementById('t-listen-btn').textContent = 'Начать прослушивание';
+    document.getElementById('t-room-code-display').textContent = '——————';
+  }
+
+  // ── Check for ?code= on initial load ──────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', () => {
+    const param = new URLSearchParams(location.search).get('code');
+    if (param) {
+      goTourist();
+    }
+  });
+
+  // ── Public API ─────────────────────────────────────────────────────────────
+  return { goHome, goGuide, goTourist, createRoom, toggleStream, joinRoom, startListening, setVolume };
+})();
+</script>
+</body>
+</html>
