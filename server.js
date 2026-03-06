@@ -109,9 +109,11 @@ wss.on('connection', (ws, req) => {
       if (ws._role !== 'guide') return;
       const room = rooms.get(ws._roomCode);
       if (!room) return;
+      let relayed = 0;
       for (const tw of room.tourists) {
-        if (tw.readyState === 1) tw.send(data, { binary: true });
+        if (tw.readyState === 1) { tw.send(data, { binary: true }); relayed++; }
       }
+      console.log(`[room ${ws._roomCode}] chunk ${data.length}B → relayed to ${relayed}/${room.tourists.size} tourists`);
       return;
     }
 
@@ -127,7 +129,9 @@ wss.on('connection', (ws, req) => {
       if (ws._roomCode) closeRoom(ws._roomCode, 'Гид создал новую комнату');
 
       const code = generateCode();
-      const origin = `https://${req.headers.host}`;
+      // On Railway the app runs behind a TLS proxy — detect real protocol
+      const proto  = req.headers['x-forwarded-proto'] || (useHttps ? 'https' : 'http');
+      const origin = `${proto}://${req.headers.host}`;
       const url    = `${origin}/?code=${code}`;
 
       let qrDataUrl;
